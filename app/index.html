@@ -346,7 +346,7 @@ function render(){
   const dentro=!!S.modo;
   $('anio').parentElement.hidden=!dentro;
   $('cambiar').hidden=!dentro;
-  $('rol').textContent=!dentro?'':(S.admin?'Administrador':'Integrantes')+' · versión 4.18';
+  $('rol').textContent=!dentro?'':(S.admin?'Administrador':'Integrantes')+' · versión 4.19';
   const menu=!dentro?[]:S.admin?MENU_ADMIN:MENU_GRUPO;
   if(!menu.some(([k])=>k===S.tab))S.tab='calendario';
   const n=S.admin?pendientes().length:0;
@@ -1278,8 +1278,9 @@ render();
 /* Puente: la interfaz habla con Google Apps Script (hoja de cálculo) con las mismas llamadas de siempre */
 (()=>{
 'use strict';
-const VERSION='4.18',VERSION_CODIGO='3.3',VERSION_SERVIDOR='3.8',VERSION_LETRAS='4.14';
+const VERSION='4.19',VERSION_CODIGO='3.3',VERSION_SERVIDOR='3.8',VERSION_LETRAS='4.14';
 const NOVEDADES=[
+  ['4.19',['Corrección: en la portada de los integrantes ya no aparece el texto «nullnullnullnull».']],
   ['4.18',['Restaurar respaldo ya no borra los repertorios ni géneros creados después, y si el respaldo no los trae no los toca. Leer el cancionero mientras alguien guarda ya no muestra datos a medias.']],
   ['4.17',['Seguridad: el bloqueo de la clave de administrador dura máximo 15 minutos y se puede quitar desde el menú Cantares. Los montos escritos en avisos y notas se ocultan a los integrantes. Guardar canciones avisa antes si una letra es demasiado larga y ya no puede dejar la hoja a medias.']],
   ['4.16',['Seguridad: el libro de novenas de años anteriores ya no viaja en la página pública, solo lo recibe el administrador. Las funciones del respaldo semanal solo las puede usar el dueño de la hoja.']],
@@ -1349,7 +1350,7 @@ function avisoSinSenal(fecha){
   }
   b.textContent='Sin señal · copia del '+new Date(fecha).toLocaleString('es-CO',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}).replace(/\.$/,'')+' · no se puede guardar hasta que vuelva la señal';
 }
-const el=(tag,props,...hijos)=>{const e=Object.assign(document.createElement(tag),props||{});e.append(...hijos);return e};
+const el=(tag,props,...hijos)=>{const e=Object.assign(document.createElement(tag),props||{});e.append(...hijos.filter(h=>h!=null&&h!==false));return e};
 const mensaje=e=>String((e&&e.message)||e).replace(/^(Error|Exception):\s*/,'');
 const vencio=e=>/SESION/.test(mensaje(e));
 const PLANTILLA=document.getElementById('novenas').innerHTML;
