@@ -3,7 +3,7 @@
 <head>
 <meta name="referrer" content="no-referrer">
 <link rel="stylesheet" href="puente.css">
-<script>window.VERSION_LETRAS="4.13";</script>
+<script>window.VERSION_LETRAS="4.14";</script>
 <script src="config.js"></script>
 <script src="puente.js"></script>
 <meta charset="utf-8">
@@ -282,6 +282,9 @@ li.arrastrando .asa { cursor: grabbing; color: var(--fg); }
 #trackbar[data-state="running"] .dot { background: var(--ok); box-shadow: 0 0 0 5px hsl(155 70% 50% / 0.2); }
 #trackbar[data-state="rec"] .dot { background: var(--danger); box-shadow: 0 0 0 5px hsl(0 80% 60% / 0.25); }
 .stage[data-mode="time"] #r-secs { display: flex; }
+#apoyo { margin-left: auto; flex: none; }
+.stage[data-mode="voice"][data-apoyo="si"] #r-secs { display: flex; }
+.stage[data-mode="voice"][data-apoyo="si"] .line.now .bar { display: block; }
 
 .followbar { display: none; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 14px 16px; border-radius: 18px; background: var(--surface); border: 1px solid var(--line); }
 .followbar p { margin: 0; font-size: 0.95rem; }
@@ -893,7 +896,7 @@ body[data-amb="religioso"] .line.now { text-shadow: 0 0 34px rgb(247 220 143 / 0
         <span class="dot"></span><b id="tk-clock">0:00</b><span id="tk-msg"></span>
       </div>
       <div class="voicebar" id="voicebar" data-state="idle" hidden>
-        <span class="dot"></span><span id="vstatus"></span><span class="heard" id="heard"></span>
+        <span class="dot"></span><span id="vstatus"></span><span class="heard" id="heard"></span><button class="btn sm" id="apoyo" type="button" aria-pressed="true">Apoyo por tiempo: Sí</button>
       </div>
       <div class="followbar">
         <p>Siguiendo al director de la sala.</p>
@@ -3454,7 +3457,7 @@ body[data-amb="religioso"] .line.now { text-shadow: 0 0 34px rgb(247 220 143 / 0
     if (!lineEls.length) return;
     n = Math.max(0, Math.min(lineEls.length - 1, n));
     cur = n; elapsed = 0;
-    if (!opts.fromVoice && lineFirst[n] != null) wordPos = lineFirst[n];
+    if (!opts.fromVoice) { sinAcierto = 0; if (lineFirst[n] != null) wordPos = lineFirst[n]; }
     markLines(); updatePos(); center(opts.smooth !== false);
     publish();
   }
@@ -3948,6 +3951,7 @@ body[data-amb="religioso"] .line.now { text-shadow: 0 0 34px rgb(247 220 143 / 0
     var spoken = norm(txt);
     if (!spoken.length || !words.length) return;
     $('#heard').textContent = spoken.slice(-6).join(' ');
+    if (apoyo) { seguirConApoyo(spoken); return; }
     var np = matchSpoken(wordStrs, spoken, wordPos);
     if (np > wordPos) {
       wordPos = np;
@@ -3955,6 +3959,44 @@ body[data-amb="religioso"] .line.now { text-shadow: 0 0 34px rgb(247 220 143 / 0
       if (k !== cur) setCursor(k, { fromVoice: true });
     }
   }
+  /* ---------- Voz con apoyo por tiempo ----------
+   * wordPos es lo último confirmado (por la voz o a mano). El tiempo mueve la línea sin tocarlo,
+   * para que la voz pueda corregir después, también hacia atrás (máximo 2 líneas). */
+  var apoyo = store.get('atril.apoyo', true) !== false;
+  var APOYO_MARGEN = 1.25, APOYO_SILENCIO = 12000, APOYO_MAX = 8;
+  var oidoEn = 0, sinAcierto = 0;
+  function seguirConApoyo(spoken) {
+    var inicio = lineFirst[cur] != null ? lineFirst[cur] : wordPos;
+    var np = matchSpoken(wordStrs, spoken, Math.max(wordPos, inicio));
+    if (np <= wordPos) np = matchSpoken(wordStrs, spoken, wordPos); /* el tiempo pudo adelantarse: se busca desde lo confirmado */
+    if (np <= wordPos) return;
+    var k = words[Math.min(np, words.length - 1)].k;
+    if (k < cur - 2) return;
+    wordPos = np; sinAcierto = 0;
+    if (k !== cur) setCursor(k, { fromVoice: true });
+    else elapsed = 0; /* va cantando esta línea: el tiempo vuelve a contar */
+  }
+  function apoyoPintar() {
+    $('#v-stage').setAttribute('data-apoyo', apoyo ? 'si' : 'no');
+    $('#apoyo').setAttribute('aria-pressed', apoyo ? 'true' : 'false');
+    $('#apoyo').textContent = 'Apoyo por tiempo: ' + (apoyo ? 'Sí' : 'No');
+  }
+  $('#apoyo').addEventListener('click', function () {
+    apoyo = !apoyo; store.set('atril.apoyo', apoyo); elapsed = 0; sinAcierto = 0;
+    var bar = lineEls[cur] && lineEls[cur].querySelector('.bar > i'); if (bar) bar.style.width = '0%';
+    apoyoPintar(); sizeSpacers(); center(false);
+  });
+  apoyoPintar();
+  /* Solo avanza si se está oyendo a alguien (en silencio o intermedio espera) y no más de APOYO_MAX líneas sin acierto */
+  setInterval(function () {
+    if (!apoyo || !voiceOn || mode !== 'voice' || views.stage.hidden || room.role === 'follow' || !lineEls.length) return;
+    if (!oidoEn || Date.now() - oidoEn > APOYO_SILENCIO || sinAcierto >= APOYO_MAX || cur >= lineEls.length - 1) return;
+    elapsed += 0.1;
+    var d = curDur() * APOYO_MARGEN;
+    var bar = lineEls[cur] && lineEls[cur].querySelector('.bar > i');
+    if (bar) bar.style.width = Math.min(100, (elapsed / d) * 100) + '%';
+    if (elapsed >= d) { sinAcierto++; setCursor(cur + 1, { fromVoice: true }); }
+  }, 100);
   function startVoice() {
     if (room.role === 'follow') return;
     if (!SR) { voiceOn = false; setVoiceUI('unsupported'); updateMain(); return; }
@@ -3967,6 +4009,7 @@ body[data-amb="religioso"] .line.now { text-shadow: 0 0 34px rgb(247 220 143 / 0
       rec.maxAlternatives = 1;
       rec.onresult = function (e) {
         var txt = '';
+        oidoEn = Date.now();
         for (var i = e.resultIndex; i < e.results.length; i++) txt += ' ' + e.results[i][0].transcript;
         handleSpoken(txt);
       };
@@ -3983,6 +4026,7 @@ body[data-amb="religioso"] .line.now { text-shadow: 0 0 34px rgb(247 220 143 / 0
         }
       };
       voiceOn = true;
+      oidoEn = 0; sinAcierto = 0; elapsed = 0;
       rec.start();
       setVoiceUI('listening');
     } catch (err) {
