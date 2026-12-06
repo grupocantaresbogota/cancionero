@@ -3,7 +3,7 @@
   'use strict';
   var API = String(window.CANTARES_API || '').trim();
   var LETRAS = '4.14';
-  var LISTA = ['usuarios', 'entrar', 'visita', 'letras', 'leer', 'escribir', 'versiones', 'historial', 'respaldoEstado', 'respaldoAhora'];
+  var LISTA = ['usuarios', 'entrar', 'visita', 'letras', 'leer', 'escribir', 'versiones', 'historial', 'respaldoEstado', 'respaldoAhora', 'pinesEstado', 'fijarPin', 'exigirPin'];
   function pedir(fn, args) {
     if (!API) return Promise.reject(new Error('Falta la dirección del servidor en config.js.'));
     return fetch(API, {
