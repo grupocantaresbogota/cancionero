@@ -33,3 +33,7 @@
   }
   window.google = { script: { get run() { return corredor(); } } };
 })();
+/* Instalación y uso sin señal */
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+}
