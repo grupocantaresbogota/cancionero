@@ -1283,7 +1283,7 @@ render();
 /* Puente: la interfaz habla con Google Apps Script (hoja de cálculo) con las mismas llamadas de siempre */
 (()=>{
 'use strict';
-const VERSION='4.19',VERSION_CODIGO='3.3',VERSION_SERVIDOR='3.8',VERSION_LETRAS='4.14';
+const VERSION='4.19',VERSION_CODIGO='3.4',VERSION_SERVIDOR='3.8',VERSION_LETRAS='4.14';
 const NOVEDADES=[
   ['4.19',['Corrección: en la portada de los integrantes ya no aparece el texto «nullnullnullnull».']],
   ['4.18',['Restaurar respaldo ya no borra los repertorios ni géneros creados después, y si el respaldo no los trae no los toca. Leer el cancionero mientras alguien guarda ya no muestra datos a medias.']],
@@ -1464,11 +1464,50 @@ function portada(nota){
       el('button',{type:'button',className:'suave',id:'version',textContent:'Versión '+VERSION+' · Novedades',onclick:novedades}),
       admin?el('button',{type:'button',className:'suave',id:'respaldo',textContent:'Descargar respaldo',onclick:respaldar}):accesoBoton(),
       admin?el('button',{type:'button',className:'suave',id:'restaurar',textContent:'Restaurar respaldo',onclick:elegirRespaldo}):null,
+      admin?el('button',{type:'button',className:'suave',id:'pines',textContent:'PINES de integrantes',onclick:pines}):null,
       admin?el('button',{type:'button',className:'suave',id:'respaldo-drive',textContent:'Guardar respaldo en Drive',onclick:respaldoDrive}):null,
       admin?el('small',{id:'estado-respaldo',className:'estado-respaldo'}):null,
       admin?el('input',{type:'file',id:'archivo-respaldo',accept:'.json,application/json',hidden:true,onchange:leerRespaldo}):null));
   if(admin)estadoRespaldo();
 }
+/* PIN de cada integrante (solo administrador): el servidor guarda un resumen, nunca el PIN */
+function pines(){
+  const d=el('dialog',{className:'dlg-pines'});
+  const cuerpo=el('div'),msg=el('p',{className:'pin-msg',role:'status'});
+  const cerrar=el('button',{type:'button',className:'suave',textContent:'Cerrar',onclick:()=>{d.close();d.remove()}});
+  d.append(el('h2',null,'PINES de integrantes'),
+    el('p',{className:'pin-ayuda'},'Cada integrante entra con su PIN (de 4 a 8 números). Mientras no tenga PIN, entra con su nombre. Entrégaselo en persona: aquí no se vuelve a mostrar.'),
+    cuerpo,msg,cerrar);
+  d.onclose=()=>d.remove();
+  document.body.append(d);d.showModal();
+  const aviso=(t,mal)=>{msg.textContent=t;msg.className='pin-msg'+(mal?' mal':'')};
+  async function accion(f,ok){
+    try{await asegurarSesion();await f();aviso(ok,false);await pintar()}
+    catch(e){if(vencio(e)){d.close();sesionVencida();return}aviso(mensaje(e),true)}
+  }
+  async function pintar(){
+    try{
+      await asegurarSesion();
+      const r=await llamar('pinesEstado',sesion.token);
+      const filas=r.usuarios.map(u=>{
+        const campo=el('input',{type:'text',inputMode:'numeric',maxLength:8,autocomplete:'off',placeholder:u.tiene?'Cambiar PIN':'Nuevo PIN','aria-label':'PIN de '+u.usuario});
+        return el('div',{className:'pin-fila'},
+          el('b',null,u.usuario+(u.tiene?' ✓':'')),campo,
+          el('button',{type:'button',className:'suave',textContent:'Guardar',onclick:()=>accion(()=>llamar('fijarPin',sesion.token,u.usuario,campo.value),'PIN guardado para '+u.usuario)}),
+          u.tiene?el('button',{type:'button',className:'suave',textContent:'Quitar',onclick:()=>accion(()=>llamar('fijarPin',sesion.token,u.usuario,''),'PIN quitado a '+u.usuario)}):null);
+      });
+      const sin=r.usuarios.filter(u=>!u.tiene).length;
+      const exigir=el('label',{className:'pin-exigir'},
+        el('input',{type:'checkbox',checked:r.obligatorio,onchange:e=>accion(()=>llamar('exigirPin',sesion.token,e.target.checked),e.target.checked?'Ahora todos necesitan PIN.':'Ya no se exige PIN a todos.')}),
+        ' Exigir PIN a todos'+(sin&&!r.obligatorio?' (faltan '+sin+')':''));
+      cuerpo.replaceChildren(...filas,exigir);
+    }catch(e){if(vencio(e)){d.close();sesionVencida();return}aviso(mensaje(e),true)}
+  }
+  pintar();
+}
+const estiloPines=document.createElement('style');
+estiloPines.textContent='.dlg-pines{max-width:520px;width:calc(100% - 32px);border:0;border-radius:16px;padding:18px;box-shadow:0 10px 40px #0006}.dlg-pines::backdrop{background:#0008}.dlg-pines h2{margin:0 0 8px}.pin-ayuda{font-size:.9rem;margin:0 0 12px}.pin-fila{display:flex;gap:8px;align-items:center;margin:6px 0;flex-wrap:wrap}.pin-fila b{flex:1 1 100px}.pin-fila input{width:110px;font-size:16px;padding:8px;border:1px solid #9bb;border-radius:8px}.pin-exigir{display:flex;flex-direction:row;align-items:center;gap:8px;margin:12px 0}.pin-exigir input{width:auto;height:auto;margin:0}.dlg-pines{height:auto;max-height:90vh;overflow:auto}.pin-msg{min-height:1.2em;font-size:.9rem}.pin-msg.mal{color:#b00020}';
+document.head.append(estiloPines);
 /* Respaldo completo (solo administrador): agenda, clientes, pagos, inventario, cantos y repertorios */
 async function respaldar(){
   const b=document.getElementById('respaldo');
